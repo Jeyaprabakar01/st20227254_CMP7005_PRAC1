@@ -266,8 +266,39 @@ def explore_lifestyle(df):
     numbers_table(table)
 
 
+def explore_clinical(df):
+    name = st.selectbox("Marker", list(CLINICAL_MARKERS))
+    col, unit = CLINICAL_MARKERS[name]
+
+    data = df[["Age_Group", col, OUTCOME]].copy()
+    data["Status"] = data[OUTCOME].map({1: "Hypertension", 0: "No hypertension"})
+    chart = (alt.Chart(data).mark_boxplot(extent=1.5, size=28).encode(
+        x=alt.X("Age_Group:N", sort=AGE_GROUP_ORDER, title="Age group", axis=alt.Axis(labelAngle=0)),
+        xOffset=alt.XOffset("Status:N", sort=list(STATUS_COLOURS)),
+        y=alt.Y(f"{col}:Q", title=f"{name} ({unit})", scale=alt.Scale(zero=False)),
+        color=alt.Color("Status:N", scale=alt.Scale(domain=list(STATUS_COLOURS),
+                                                    range=list(STATUS_COLOURS.values()))),
+    ).properties(height=360))
+    st.altair_chart(chart, width="stretch")
+
+    medians = data.pivot_table(index="Age_Group", columns="Status", values=col,
+                               aggfunc="median").reindex(AGE_GROUP_ORDER)
+    if set(STATUS_COLOURS) <= set(medians.columns):
+        gap = (medians["Hypertension"] - medians["No hypertension"]).dropna()
+        if not gap.empty:
+            label = name if name.isupper() else name.lower()
+            dp = 2 if data[col].median() < 10 else 1      # small-valued markers need more decimals
+            st.caption(f"Within each age group, the median {label} of patients with "
+                       f"hypertension differs from those without by {gap.min():+.{dp}f} to "
+                       f"{gap.max():+.{dp}f} {unit}. Boxes show the middle 50% of patients and the "
+                       "line is the median.")
+    with st.expander("Show the numbers"):
+        st.dataframe(medians.round(1), width="stretch")
+
+
 EXPLORE_VIEWS = {
     "Lifestyle factors": explore_lifestyle,
+    "Clinical markers": explore_clinical,
 }
 
 
