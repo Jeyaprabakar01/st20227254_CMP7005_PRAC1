@@ -80,6 +80,150 @@ def load_data():
     return df, None
 
 
+def rate_by(df, col, order, outcome=OUTCOME):
+    """Hypertension % and patient count for each level of a column, in the given order."""
+    table = (df[df[col].isin(order)].groupby(col)[outcome]
+             .agg(rate="mean", patients="size").reindex(order).reset_index())
+    table["rate"] = table["rate"] * 100
+    table["patients"] = table["patients"].fillna(0).astype(int)
+    return table
+
+
+def rate_by_age_group(df, col, order, outcome=OUTCOME):
+    """Hypertension % for each level, within each broad age group plus all ages (long format)."""
+    parts = []
+    for group in AGE_GROUP_ORDER + ["All ages"]:
+        subset = df if group == "All ages" else df[df["Age_Group"] == group]
+        parts.append(rate_by(subset, col, order, outcome).assign(**{"Age group": group}))
+    return pd.concat(parts, ignore_index=True)
+
+
+def pct(value):
+    return "n/a" if pd.isna(value) else f"{value:.1f}%"
+
+
+def share(mask):
+    """Percentage of patients for which a condition is true."""
+    return mask.mean() * 100
+
+
+def small_group_note(table):
+    """Warn when any group in the current selection is too small to trust."""
+    small = table[(table["patients"] > 0) & (table["patients"] < MIN_GROUP_SIZE)]
+    if not small.empty:
+        st.caption(f"⚠️ Some groups have fewer than {MIN_GROUP_SIZE} patients in this selection, "
+                   "so their rates are unreliable. Widen the filters to compare them fairly.")
+
+
+def numbers_table(table):
+    with st.expander("Show the numbers"):
+        st.dataframe(table.rename(columns={"rate": "% with hypertension", "patients": "Patients"})
+                     .round(1), hide_index=True, width="stretch")
+
+# ----------------------------------------------------------------------------- charts
+
+
+def rate_bar_chart(table, col, x_title):
+    """Bar chart of hypertension % by level, on a fixed 0 to 100% scale."""
+    return (alt.Chart(table).mark_bar(color="#4a8fdd").encode(
+        x=alt.X(f"{col}:N", sort=list(table[col]), title=x_title, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("rate:Q", title="% with hypertension", scale=alt.Scale(domain=[0, 100])),
+        tooltip=[alt.Tooltip(f"{col}:N", title=x_title),
+                 alt.Tooltip("rate:Q", title="% with hypertension", format=".1f"),
+                 alt.Tooltip("patients:Q", title="Patients")],
+    ).properties(height=320))
+
+
+def rate_line_chart(table, col, x_title):
+    """One line per age group, plus a dashed grey line for all ages."""
+    colours = alt.Scale(domain=AGE_GROUP_ORDER + ["All ages"],
+                        range=AGE_GROUP_COLOURS + [ALL_AGES_COLOUR])
+    return (alt.Chart(table).mark_line(point=True).encode(
+        x=alt.X(f"{col}:N", sort=list(dict.fromkeys(table[col])), title=x_title,
+                axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("rate:Q", title="% with hypertension", scale=alt.Scale(domain=[0, 100])),
+        color=alt.Color("Age group:N", scale=colours, sort=AGE_GROUP_ORDER + ["All ages"]),
+        strokeDash=alt.condition(alt.datum["Age group"] == "All ages",
+                                 alt.value([5, 4]), alt.value([1, 0])),
+        tooltip=["Age group:N", alt.Tooltip(f"{col}:N", title=x_title),
+                 alt.Tooltip("rate:Q", title="% with hypertension", format=".1f"),
+                 alt.Tooltip("patients:Q", title="Patients")],
+    ).properties(height=340))
+
+# ----------------------------------------------------------------------------- section 1
+
+
+def show_data_overview(df):
+    st.header("What is our patient population like?")
+
+    # Summary statistics
+    c1, c2, c3, c4 = st.columns(4)
+    c1.metric("Patients", f"{len(df):,}")
+    c2.metric("With hypertension", pct(share(df[OUTCOME] == 1)))
+    c3.metric("Age range", f"{df['Age'].min():.0f} to {df['Age'].max():.0f}",
+              help=f"Median age {df['Age'].median():.0f} years")
+    c4.metric("Female / Male", f"{share(df['Gender'] == 'Female'):.0f}% / "
+                               f"{share(df['Gender'] == 'Male'):.0f}%")
+
+    # Baseline pattern and key characteristics, side by side
+    left, right = st.columns([3, 2])
+    with left:
+        st.subheader("Hypertension by age")
+        bands = rate_by(df, "Age_Band", AGE_BAND_ORDER)
+        st.altair_chart(rate_bar_chart(bands, "Age_Band", "Age band"), width="stretch")
+        shown = bands.dropna(subset=["rate"])
+        st.caption(f"The hypertension rate goes from {pct(shown.iloc[0]['rate'])} at "
+                   f"{shown.iloc[0]['Age_Band']} to {pct(shown.iloc[-1]['rate'])} at "
+                   f"{shown.iloc[-1]['Age_Band']}. Age is linked to most other factors, so the "
+                   "Explore Patterns section compares patients within age groups.")
+    with right:
+        st.subheader("Key characteristics")
+        profile = pd.DataFrame({
+            "Characteristic": [
+                "Overweight or obese (BMI 25+)", "Family history of hypertension",
+                "High or very high salt intake", "Sedentary", "Current smoker",
+                "Two or more modifiable risk factors"],
+            "% of patients": [
+                share(df["BMI_Category"].isin(["Overweight", "Obese"])),
+                share(df["Family_History_HTN"] == "Yes"),
+                share(df["Salt_Intake"].isin(["High", "Very High"])),
+                share(df["Physical_Activity"] == "Sedentary"),
+                share(df["Smoking_Status"] == "Current"),
+                share(df["Risk_Factor_Group"].isin(["2", "3+"]))],
+        }).round(1)
+        st.dataframe(profile, hide_index=True, width="stretch")
+        st.caption("Modifiable risk factors counted: high salt, heavy alcohol, sedentary "
+                   "lifestyle and current smoking.")
+
+    # Data quality and preprocessing
+    st.subheader("How the data was prepared, and why it matters")
+    imputed = [c for c in df.columns if c.endswith("_Imputed") and c != "Alcohol_Imputed"]
+    filled = int(df[imputed].sum().sum()) if imputed else 0
+    unknown = int((df["Salt_Intake"] == "Unknown").sum() + (df["Stress_Level"] == "Unknown").sum())
+    st.markdown(f"""
+| Decision | Why it matters for interpreting the charts |
+|---|---|
+| Missing alcohol answers ({share(df['Alcohol_Imputed'] == 1):.1f}% of patients) recoded as 'None' | The form had no non-drinker option. This is an assumption, so the alcohol view lets you exclude these patients |
+| Missing salt and stress answers ({unknown} values) kept as 'Unknown' | Too few to guess safely. They are left out of the charts |
+| Missing clinical values ({filled} values) filled with the median of the same age band | Patients with missing values were younger, so an overall median would have overstated their values |
+| No patients removed and no values rescaled | All figures describe the full population in real clinical units |
+""")
+
+    # What clinicians should know before exploring
+    st.subheader("Before you explore: limitations")
+    st.markdown("""
+- **Hypertension label:** the dataset labels hypertension at 130/80 mmHg, the threshold in the
+  [2017 ACC/AHA guideline](https://www.ahajournals.org/doi/10.1161/HYP.0000000000000065). UK practice
+  uses 140/90 mmHg ([NICE NG136](https://www.nice.org.uk/guidance/ng136)), so rates here are higher
+  than a UK clinic would record.
+- **Blood pressure is not shown as a factor:** hypertension is defined from the readings, so that
+  comparison would be circular.
+- **Associations, not causes:** the data is a single snapshot, and lifestyle answers are self-reported.
+- **Small groups:** rates from fewer than 30 patients are unstable and are flagged under each chart.
+- **This population only:** patterns may not match other clinics and must not be applied to
+  individual patients.
+""")
+
 # ----------------------------------------------------------------------------- main
 
 
@@ -97,7 +241,7 @@ def main():
 
     overview, explore = st.tabs(["1. Data Overview", "2. Explore Patterns"])
     with overview:
-        st.caption(f"{len(df_all):,} patient records loaded. Data Overview in progress.")
+        show_data_overview(df_all)
     with explore:
         st.caption("Explore Patterns in progress.")
 
