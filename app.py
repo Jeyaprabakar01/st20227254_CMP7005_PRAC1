@@ -224,6 +224,73 @@ def show_data_overview(df):
   individual patients.
 """)
 
+# ----------------------------------------------------------------------------- section 2
+
+
+def explore_lifestyle(df):
+    c1, c2 = st.columns([2, 1])
+    name = c1.selectbox("Factor", list(LIFESTYLE_FACTORS))
+    by_age = c2.toggle("Compare within age groups", value=True,
+                       help="Age is linked to most factors. Comparing within age groups "
+                            "stops age from creating or hiding a pattern.")
+    col, order = LIFESTYLE_FACTORS[name]
+
+    data = df
+    if col == "Alcohol_Consumption" and st.checkbox(
+            "Exclude patients whose alcohol use was not recorded",
+            help="Their missing answers were recoded as 'None'. Tick to check the pattern "
+                 "without that assumption."):
+        data = df[df["Alcohol_Imputed"] == 0]
+        order = [lvl for lvl in order if lvl != "None"]
+
+    if by_age:
+        table = rate_by_age_group(data, col, order)
+        st.altair_chart(rate_line_chart(table, col, name), width="stretch")
+        gaps = table[table["Age group"] != "All ages"].pivot(index="Age group", columns=col,
+                                                              values="rate")
+        within_gap = (gaps[order[-1]] - gaps[order[0]]).mean()
+    else:
+        table = rate_by(data, col, order)
+        st.altair_chart(rate_bar_chart(table, col, name), width="stretch")
+        within_gap = None
+
+    overall = rate_by(data, col, order)
+    low, high = overall.iloc[0], overall.iloc[-1]
+    text = (f"Overall, {pct(high['rate'])} of patients with '{high[col]}' {name.lower()} have "
+            f"hypertension, compared with {pct(low['rate'])} with '{low[col]}'.")
+    if within_gap is not None and pd.notna(within_gap):
+        text += (f" Within the same age group the average gap is {within_gap:+.1f} points. "
+                 "If this is much smaller than the overall gap, age explains much of the pattern.")
+    st.caption(text)
+    small_group_note(table)
+    numbers_table(table)
+
+
+EXPLORE_VIEWS = {
+    "Lifestyle factors": explore_lifestyle,
+}
+
+
+def show_explore_patterns(df_all):
+    st.header("Explore patterns")
+    st.markdown("Choose a patient group, then a pattern to explore.")
+
+    c1, c2, c3 = st.columns(3)
+    age_bands = c1.multiselect("Age band", AGE_BAND_ORDER, default=AGE_BAND_ORDER)
+    genders = c2.multiselect("Gender", ["Female", "Male"], default=["Female", "Male"])
+    family = c3.multiselect("Family history of hypertension", ["Yes", "No"], default=["Yes", "No"])
+
+    df = df_all[df_all["Age_Band"].isin(age_bands) & df_all["Gender"].isin(genders)
+                & df_all["Family_History_HTN"].isin(family)]
+    if df.empty:
+        st.warning("No patients match these filters. Select at least one option in each filter.")
+        return
+    st.caption(f"Showing {len(df):,} of {len(df_all):,} patients, of whom "
+               f"{pct(share(df[OUTCOME] == 1))} have hypertension.")
+
+    view = st.radio("Pattern", list(EXPLORE_VIEWS), horizontal=True)
+    EXPLORE_VIEWS[view](df)
+
 # ----------------------------------------------------------------------------- main
 
 
@@ -243,7 +310,7 @@ def main():
     with overview:
         show_data_overview(df_all)
     with explore:
-        st.caption("Explore Patterns in progress.")
+        show_explore_patterns(df_all)
 
 
 if __name__ == "__main__":
