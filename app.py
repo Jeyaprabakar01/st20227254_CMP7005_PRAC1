@@ -296,9 +296,27 @@ def explore_clinical(df):
         st.dataframe(medians.round(1), width="stretch")
 
 
+def explore_combined_risk(df):
+    st.markdown("Each patient is counted for high or very high salt, heavy alcohol, a sedentary "
+                "lifestyle and current smoking (0 to 4, with 3 and 4 grouped as 3+).")
+    order = ["0", "1", "2", "3+"]
+    table = rate_by_age_group(df, "Risk_Factor_Group", order)
+    st.altair_chart(rate_line_chart(table, "Risk_Factor_Group", "Number of risk factors"),
+                    width="stretch")
+    overall = rate_by(df, "Risk_Factor_Group", order)
+    zero, most = overall.iloc[0], overall.dropna(subset=["rate"]).iloc[-1]
+    st.caption(f"Overall, {pct(zero['rate'])} of patients with no listed risk factors have "
+               f"hypertension, compared with {pct(most['rate'])} of those with "
+               f"{most['Risk_Factor_Group']}. A line that climbs inside every age group suggests "
+               "risk builds up, not just that patients with more factors are older.")
+    small_group_note(table)
+    numbers_table(table)
+
+
 EXPLORE_VIEWS = {
     "Lifestyle factors": explore_lifestyle,
     "Clinical markers": explore_clinical,
+    "Combined risk factors": explore_combined_risk,
 }
 
 
