@@ -256,11 +256,15 @@ def explore_lifestyle(df):
 
     overall = rate_by(data, col, order)
     low, high = overall.iloc[0], overall.iloc[-1]
+    overall_gap = high["rate"] - low["rate"]
     text = (f"Overall, {pct(high['rate'])} of patients with '{high[col]}' {name.lower()} have "
             f"hypertension, compared with {pct(low['rate'])} with '{low[col]}'.")
     if within_gap is not None and pd.notna(within_gap):
-        text += (f" Within the same age group the average gap is {within_gap:+.1f} points. "
-                 "If this is much smaller than the overall gap, age explains much of the pattern.")
+        higher = order[-1] if within_gap > 0 else order[0]
+        text += (f" Within the same age group, patients with '{higher}' {name.lower()} have a rate "
+                 f"{abs(within_gap):.1f} points higher on average, compared with a "
+                 f"{abs(overall_gap):.1f}-point gap overall. If the within-age gap is much smaller "
+                 "than the overall gap, age explains much of the pattern.")
     st.caption(text)
     small_group_note(table)
     numbers_table(table)
