@@ -10,13 +10,24 @@ presented in a Jupyter notebook and in a Streamlit application designed for GPs 
 > The application is an exploratory and educational tool. It is **not** a diagnostic tool and does
 > not predict hypertension for individual patients.
 
-## Repository contents
+## Repository structure
+
+```
+st20227254_CMP7005_PRAC1/
+├── data/
+│   ├── hypertension_dataset_5000.csv
+│   └── hypertension_clean.csv
+├── st20227254_CMP7005_PRAC1.ipynb
+├── app.py
+├── requirements.txt
+└── README.md
+```
 
 | File | Description |
 |---|---|
+| `data/hypertension_dataset_5000.csv` | Original patient dataset |
+| `data/hypertension_clean.csv` | Cleaned dataset produced by the notebook's `preprocess()` pipeline and used by the app |
 | `st20227254_CMP7005_PRAC1.ipynb` | Main notebook: research questions, data understanding, preprocessing, analysis and conclusion |
-| `hypertension_dataset_5000.csv` | Original patient dataset |
-| `hypertension_clean.csv` | Cleaned dataset produced by the notebook's `preprocess()` pipeline and used by the app |
 | `app.py` | Streamlit application (Hypertension Patterns Explorer) |
 | `requirements.txt` | Python packages needed for the notebook and the app |
 
@@ -32,7 +43,7 @@ presented in a Jupyter notebook and in a Streamlit application designed for GPs 
 ## Running the notebook
 
 Open `st20227254_CMP7005_PRAC1.ipynb` in Google Colab or Jupyter and run all cells from the top.
-The notebook loads `hypertension_dataset_5000.csv` and saves `hypertension_clean.csv` for the app.
+The notebook loads `data/hypertension_dataset_5000.csv` and saves `data/hypertension_clean.csv` for the app.
 
 ## Running the application
 
@@ -44,7 +55,7 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-The app needs `hypertension_clean.csv` in the repository root or a `data/` folder.
+The app reads `data/hypertension_clean.csv`, so run the notebook first if that file is missing.
 
 ## Key findings
 
