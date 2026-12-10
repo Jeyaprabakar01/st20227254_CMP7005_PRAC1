@@ -1,7 +1,8 @@
 # Hypertension Risk Analytics and Decision-Support Application
 
-**Module:** CMP7005 Programming for Data Analysis (PRAC1), Cardiff Metropolitan University
-**Author:** Jeyaprabakar Elancheliyan (st20227254)
+**Module:** CMP7005 Programming for Data Analysis (PRAC1), Cardiff Metropolitan University  
+**Author:** Jeyaprabakar Elancheliyan (st20227254)  
+**Live application:** [https://st20227254-cmp7005-prac1.streamlit.app/](https://st20227254-cmp7005-prac1.streamlit.app/)
 
 This project analyses an anonymised primary care dataset of 5,000 patients to understand which
 demographic, lifestyle and clinical factors are associated with hypertension. The findings are
@@ -47,7 +48,10 @@ The notebook loads `data/hypertension_dataset_5000.csv` and saves `data/hyperten
 
 ## Running the application
 
-Open the repository in GitHub Codespaces (**Code → Codespaces → Create codespace on main**) or on
+The application is deployed on Streamlit Community Cloud and can be opened directly in a browser:
+[https://st20227254-cmp7005-prac1.streamlit.app/](https://st20227254-cmp7005-prac1.streamlit.app/)
+
+To run it locally instead, open the repository in GitHub Codespaces (**Code → Codespaces → Create codespace on main**) or on
 your own computer, then run:
 
 ```bash
